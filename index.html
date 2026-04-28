@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>프로젝트 및 루틴 관리 캘린더</title>
+    <style>
+        :root { --red: #ff4d4d; --yellow: #ffcc00; --green: #2ecc71; --primary: #3498db; --bg: #f8f9fa; }
+        body { font-family: 'Pretendard', sans-serif; background: var(--bg); padding: 15px; color: #2c3e50; }
+        .app-container { max-width: 1300px; margin: auto; display: grid; grid-template-columns: 1fr 380px; gap: 20px; }
+        @media (max-width: 1100px) { .app-container { grid-template-columns: 1fr; } }
+
+        .panel { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; background: #eee; border: 1px solid #eee; }
+        .day-header { background: #f1f3f5; padding: 10px; font-weight: bold; text-align: center; font-size: 0.8em; }
+        .day-cell { background: white; min-height: 130px; padding: 5px; cursor: pointer; position: relative; overflow: hidden; }
+        
+        .status-red { background-color: rgba(255, 77, 77, 0.15); }
+        .status-yellow { background-color: rgba(255, 204, 0, 0.15); }
+        .status-green { background-color: rgba(46, 204, 113, 0.15); }
+
+        .today-circle { display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; background: var(--primary); color: white !important; border-radius: 50%; font-weight: bold; }
+        .day-num { font-size: 0.85em; margin-bottom: 5px; display: block; color: #555; }
+
+        .task-bar { font-size: 0.72em; padding: 3px 5px; margin-bottom: 2px; border-radius: 3px; background: #f1f3f5; border-left: 3px solid #dee2e6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .task-bar.project { background: #e7f5ff; border-left-color: var(--primary); color: #1971c2; font-weight: bold; }
+        .task-bar.recurring { background: #f3f0ff; border-left-color: #7950f2; color: #5f3dc4; }
+        .task-bar.done { text-decoration: line-through; opacity: 0.5; }
+
+        .yearly-grid { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 10px; }
+        .year-dot { width: 11px; height: 11px; background: #eee; border-radius: 2px; }
+
+        .section-title { font-size: 1.1em; font-weight: bold; margin-bottom: 12px; border-left: 4px solid var(--primary); padding-left: 10px; }
+        .input-group { display: flex; flex-direction: column; gap: 10px; background: #f8f9fa; padding: 15px; border-radius: 12px; margin-bottom: 15px; }
+        input, select, button { padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 0.9em; }
+        .btn-main { background: var(--primary); color: white; border: none; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="main-content">
+        <div class="panel">
+            <div class="header">
+                <button onclick="changeMonth(-1)">◀</button>
+                <h2 id="monthDisplay">년 월</h2>
+                <button onclick="changeMonth(1)">▶</button>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+            
+            <div style="margin-top: 30px;">
+                <div class="section-title">📊 연간 진행률</div>
+                <div class="yearly-grid" id="yearlyGrid"></div>
+            </div>
+        </div>
+        
+        <div class="panel">
+            <div class="section-title">📂 활성화된 루틴 및 프로젝트</div>
+            <div id="activeListDisplay"></div>
+        </div>
+    </div>
+
+    <div class="side-panel">
+        <div class="panel" id="dateDetail" style="display:none;">
+            <div class="section-title">📅 <span id="selDateTxt">날짜</span></div>
+            <div id="dailyList"></div>
+            <hr style="border:0; border-top:1px solid #eee; margin:15px 0;">
+            <input type="text" id="oneTimeInput" placeholder="단일 할 일 추가">
+            <button class="btn-main" onclick="addOneTime()" style="width:100%; margin-top:5px;">추가</button>
+        </div>
+
+        <div class="panel">
+            <div class="section-title">🔄 반복 일정 설정</div>
+            <div class="input-group">
+                <input type="text" id="rTitle" placeholder="일정 이름">
+                <div style="display:grid; grid-template-columns:repeat(7,1fr); font-size:0.7em; text-align:center;">
+                    <label>일<input type="checkbox" class="rDay" value="0"></label>
+                    <label>월<input type="checkbox" class="rDay" value="1"></label>
+                    <label>화<input type="checkbox" class="rDay" value="2"></label>
+                    <label>수<input type="checkbox" class="rDay" value="3"></label>
+                    <label>목<input type="checkbox" class="rDay" value="4"></label>
+                    <label>금<input type="checkbox" class="rDay" value="5"></label>
+                    <label>토<input type="checkbox" class="rDay" value="6"></label>
+                </div>
+                <label style="font-size:0.8em; color:gray;">시작 날짜:</label>
+                <input type="date" id="rStartDate">
+                <button class="btn-main" style="background:#7950f2;" onclick="addRecurringTask()">반복 일정 등록</button>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="section-title">🏆 프로젝트 자동 배분</div>
+            <div class="input-group">
+                <input type="text" id="pTitle" placeholder="프로젝트 이름">
+                <div style="display:flex; gap:5px;">
+                    <input type="number" id="pVolume" placeholder="총 분량" style="flex:1;">
+                    <input type="text" id="pUnit" placeholder="단위" style="flex:1;">
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(7,1fr); font-size:0.7em; text-align:center;">
+                    <label>일<input type="checkbox" class="pDay" value="0" checked></label>
+                    <label>월<input type="checkbox" class="pDay" value="1" checked></label>
+                    <label>화<input type="checkbox" class="pDay" value="2" checked></label>
+                    <label>수<input type="checkbox" class="pDay" value="3" checked></label>
+                    <label>목<input type="checkbox" class="pDay" value="4" checked></label>
+                    <label>금<input type="checkbox" class="pDay" value="5" checked></label>
+                    <label>토<input type="checkbox" class="pDay" value="6" checked></label>
+                </div>
+                <label style="font-size:0.8em; color:gray;">시작 및 마감 날짜:</label>
+                <div style="display:flex; gap:5px;">
+                    <input type="date" id="pStartDate" style="flex:1;">
+                    <input type="date" id="pEndDate" style="flex:1;">
+                </div>
+                <button class="btn-main" style="background:#2c3e50;" onclick="addProject()">배분 시작</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let curr = new Date();
+    let selDate = null;
+    let db = JSON.parse(localStorage.getItem('rubyFinalDB_v4')) || { oneTime: {}, projects: [], recurringTasks: [], checks: {} };
+
+    // 로컬 시간 기준 날짜 문자열 생성
+    function getSafeDateKey(date) {
+        const d = new Date(date);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function save() { localStorage.setItem('rubyFinalDB_v4', JSON.stringify(db)); render(); }
+
+    function getTasksForDate(dateKey) {
+        let tasks = [];
+        const dateObj = new Date(dateKey + "T00:00:00");
+        const dayOfWeek = dateObj.getDay().toString();
+
+        if (db.oneTime[dateKey]) db.oneTime[dateKey].forEach(t => tasks.push({...t, type:'일반'}));
+
+        db.recurringTasks.forEach(r => {
+            if (dateKey >= r.startDate && r.days.includes(dayOfWeek)) {
+                tasks.push({ id: r.id, text: `🔄 ${r.text}`, type: '반복', done: db.checks[dateKey+'_'+r.id] || false });
+            }
+        });
+
+        db.projects.forEach(p => {
+            if (dateKey >= p.startDate && dateKey <= p.endDate && p.days.includes(dayOfWeek)) {
+                tasks.push({ id: p.id, text: `🏆 ${p.title} (${p.dailyAmount}${p.unit})`, type: '프로젝트', done: db.checks[dateKey+'_'+p.id] || false });
+            }
+        });
+        return tasks;
+    }
+
+    function render() {
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+        const y = curr.getFullYear(), m = curr.getMonth();
+        const todayStr = getSafeDateKey(new Date());
+        document.getElementById('monthDisplay').innerText = `${y}년 ${String(m+1).padStart(2,'0')}월`;
+
+        ['일','월','화','수','목','금','토'].forEach(day => {
+            const h = document.createElement('div'); h.className='day-header'; h.innerText=day; grid.appendChild(h);
+        });
+
+        const first = new Date(y, m, 1).getDay();
+        const last = new Date(y, m+1, 0).getDate();
+        for(let i=0; i<first; i++) grid.appendChild(document.createElement('div'));
+
+        for(let i=1; i<=last; i++) {
+            const dateKey = `${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+            const tasks = getTasksForDate(dateKey);
+            const cell = document.createElement('div'); cell.classList.add('day-cell');
+
+            if(tasks.length > 0) {
+                const pct = tasks.filter(t => t.done).length / tasks.length;
+                if(pct === 1) cell.classList.add('status-green');
+                else if(pct > 0.33) cell.classList.add('status-yellow');
+                else cell.classList.add('status-red');
+            }
+
+            const isToday = (dateKey === todayStr);
+            cell.innerHTML = `<span class="day-num ${isToday ? 'today-circle' : ''}">${i}</span>`;
+            tasks.forEach(t => {
+                const bar = document.createElement('div');
+                bar.className = `task-bar ${t.type==='프로젝트'?'project':t.type==='반복'?'recurring':''} ${t.done?'done':''}`;
+                bar.innerText = t.text; cell.appendChild(bar);
+            });
+            cell.onclick = () => openDate(dateKey); grid.appendChild(cell);
+        }
+        renderYearly(); renderActiveList();
+    }
+
+    function renderYearly() {
+        const yGrid = document.getElementById('yearlyGrid'); yGrid.innerHTML = '';
+        const year = curr.getFullYear();
+        for(let i=0; i<365; i++) {
+            const d = new Date(year, 0, 1 + i);
+            const dateKey = getSafeDateKey(d);
+            const tasks = getTasksForDate(dateKey);
+            const dot = document.createElement('div'); dot.className = 'year-dot';
+            if(tasks.length > 0) {
+                const pct = tasks.filter(t => t.done).length / tasks.length;
+                dot.style.background = pct === 1 ? 'var(--green)' : pct > 0.33 ? 'var(--yellow)' : 'var(--red)';
+            }
+            yGrid.appendChild(dot);
+        }
+    }
+
+    function addRecurringTask() {
+        const text = document.getElementById('rTitle').value;
+        const startDate = document.getElementById('rStartDate').value;
+        const days = Array.from(document.querySelectorAll('.rDay:checked')).map(cb => cb.value);
+        if(!text || !startDate || days.length === 0) return alert('모든 항목을 입력하세요!');
+        db.recurringTasks.push({ id: 'rec_'+Date.now(), text, days, startDate });
+        document.getElementById('rTitle').value = ''; save();
+    }
+
+    function addProject() {
+        const title = document.getElementById('pTitle').value;
+        const vol = document.getElementById('pVolume').value;
+        const unit = document.getElementById('pUnit').value || '단위';
+        const start = document.getElementById('pStartDate').value;
+        const end = document.getElementById('pEndDate').value;
+        const days = Array.from(document.querySelectorAll('.pDay:checked')).map(cb => cb.value);
+
+        if(!title || !vol || !start || !end || days.length === 0) return alert('항목을 채워주세요!');
+        let count = 0; let s = new Date(start + "T00:00:00"); let e = new Date(end + "T00:00:00");
+        if(s > e) return alert('종료일은 시작일보다 빨라야 합니다.');
+        while(s <= e) { if(days.includes(s.getDay().toString())) count++; s.setDate(s.getDate() + 1); }
+        if(count === 0) return alert('기한 내 선택한 요일이 없습니다.');
+        db.projects.push({ id: 'pj_'+Date.now(), title, totalVolume: vol, unit, days, startDate: start, endDate: end, dailyAmount: (vol / count).toFixed(1) });
+        save();
+    }
+
+    function openDate(dateKey) {
+        selDate = dateKey; document.getElementById('dateDetail').style.display = 'block';
+        document.getElementById('selDateTxt').innerText = dateKey;
+        const listDiv = document.getElementById('dailyList'); listDiv.innerHTML = '';
+        getTasksForDate(dateKey).forEach((t, idx) => {
+            const item = document.createElement('div'); item.style.display='flex'; item.style.alignItems='center'; item.style.gap='10px'; item.style.marginBottom='8px';
+            item.innerHTML = `<input type="checkbox" ${t.done?'checked':''} onchange="toggleTask('${t.id}', '${t.type}', ${idx})"> <span style="flex:1; ${t.done?'text-decoration:line-through; color:gray;':''}">${t.text}</span>`;
+            listDiv.appendChild(item);
+        });
+    }
+
+    function addOneTime() {
+        const val = document.getElementById('oneTimeInput').value; if(!val || !selDate) return;
+        if(!db.oneTime[selDate]) db.oneTime[selDate] = [];
+        db.oneTime[selDate].push({id: 'ot'+Date.now(), text: val, done: false});
+        document.getElementById('oneTimeInput').value = ''; save(); openDate(selDate);
+    }
+
+    function toggleTask(id, type, idx) {
+        if(type === '일반') db.oneTime[selDate][idx].done = !db.oneTime[selDate][idx].done;
+        else db.checks[selDate+'_'+id] = !db.checks[selDate+'_'+id];
+        save(); openDate(selDate);
+    }
+
+    function renderActiveList() {
+        const d = document.getElementById('activeListDisplay'); d.innerHTML = '';
+        [...db.recurringTasks, ...db.projects].forEach(i => {
+            const div = document.createElement('div'); div.style.fontSize='0.85em'; div.style.padding='10px'; div.style.borderBottom='1px solid #eee';
+            div.innerHTML = `<strong>${i.text || i.title}</strong> (시작: ${i.startDate}) <button onclick="deleteItem('${i.id}')" style="float:right; color:red; border:none; background:none; cursor:pointer;">삭제</button>`;
+            d.appendChild(div);
+        });
+    }
+
+    function deleteItem(id) { if(confirm('삭제하시겠습니까?')) { db.projects = db.projects.filter(p => p.id !== id); db.recurringTasks = db.recurringTasks.filter(r => r.id !== id); save(); } }
+    function changeMonth(v) { curr.setMonth(curr.getMonth()+v); render(); }
+
+    // 초기 시작일 설정 (편의용)
+    const todayStr = getSafeDateKey(new Date());
+    document.getElementById('rStartDate').value = todayStr;
+    document.getElementById('pStartDate').value = todayStr;
+
+    render();
+</script>
+</body>
+</html>
